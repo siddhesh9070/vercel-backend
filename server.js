@@ -1,66 +1,105 @@
-const express = require('express');
-const mongoose = require('mongoose');
-const cors = require('cors');
-const helmet = require('helmet');
-const rateLimit = require('express-rate-limit');
-require('dotenv').config();
+// =======================
+// Imports
+// =======================
+const express = require("express");
+const mongoose = require("mongoose");
+const cors = require("cors");
+const helmet = require("helmet");
+const rateLimit = require("express-rate-limit");
+require("dotenv").config();
 
-const authRoutes = require('./routes/auth');
-const expenseRoutes = require('./routes/expenses');
-const budgetRoutes = require('./routes/budgets');
+// =======================
+// Route Imports
+// =======================
+const authRoutes = require("./routes/auth");
+const expenseRoutes = require("./routes/expenses");
+const budgetRoutes = require("./routes/budgets");
 
+// =======================
+// App Init
+// =======================
 const app = express();
 
-// Security middleware
+// =======================
+// Security Middleware
+// =======================
 app.use(helmet());
-app.use(cors());
 
-// Rate limiting
+// CORS (update frontend URL after Netlify deploy)
+app.use(
+  cors({
+    origin: [
+      "http://localhost:3000",
+      "http://localhost:5173",
+      "https://your-frontend.netlify.app"
+    ],
+    credentials: true
+  })
+);
+
+// =======================
+// Rate Limiting
+// =======================
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100 // limit each IP to 100 requests per windowMs
+  max: 100,
 });
 app.use(limiter);
 
-// Body parser middleware
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+// =======================
+// Body Parsers
+// =======================
+app.use(express.json({ limit: "10mb" }));
+app.use(express.urlencoded({ extended: true, limit: "10mb" }));
 
+// =======================
 // Routes
-app.use('/api/auth', authRoutes);
-app.use('/api/expenses', expenseRoutes);
-app.use('/api/budgets', budgetRoutes);
+// =======================
+app.use("/api/auth", authRoutes);
+app.use("/api/expenses", expenseRoutes);
+app.use("/api/budgets", budgetRoutes);
 
-// Health check endpoint
-app.get('/api/health', (req, res) => {
-  res.json({ status: 'OK', message: 'Expense Tracker API is running' });
+// =======================
+// Health Check
+// =======================
+app.get("/api/health", (req, res) => {
+  res.status(200).json({
+    status: "OK",
+    message: "Expense Tracker API is running",
+  });
 });
 
-// Error handling middleware
+// =======================
+// 404 Handler
+// =======================
+app.use((req, res) => {
+  res.status(404).json({ message: "Route not found" });
+});
+
+// =======================
+// Global Error Handler
+// =======================
 app.use((err, req, res, next) => {
-  console.error(err.stack);
-  res.status(500).json({ message: 'Something went wrong!' });
+  console.error("Error:", err.stack);
+  res.status(500).json({ message: "Internal Server Error" });
 });
 
-// 404 handler
-app.use('*', (req, res) => {
-  res.status(404).json({ message: 'Route not found' });
-});
-
+// =======================
+// Server + DB Connection
+// =======================
 const PORT = process.env.PORT || 5000;
 
-// Connect to MongoDB
-mongoose.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/expense-tracker', {
-  useNewUrlParser: true,
-  useUnifiedTopology: true,
-})
-.then(() => {
-  console.log('Connected to MongoDB');
-  app.listen(PORT, () => {
-    console.log(`Server running on port ${PORT}`);
+// ❗ IMPORTANT: NO localhost fallback in production
+mongoose
+  .connect(process.env.MONGO_URI)
+  .then(() => {
+    console.log("MongoDB connected");
+
+    app.listen(PORT, () => {
+      console.log(`Server running on port ${PORT}`);
+    });
+  })
+  .catch((err) => {
+    console.error("MongoDB connection error:", err);
+    process.exit(1);
   });
-})
-.catch(err => {
-  console.error('MongoDB connection error:', err);
-  process.exit(1);
-}); 
